@@ -1,11 +1,328 @@
+# 🗺️ Localy - AI 기반 랜덤 즉흥 여행 플랫폼
 
-  # Sentimental Summer Train Travel
+> LangGraph 멀티 에이전트 시스템을 활용한 개인화 여행 추천 플랫폼
 
-  This is a code bundle for Sentimental Summer Train Travel. The original project is available at https://www.figma.com/design/agDXFHMxROU9WHK9nPbxYE/Sentimental-Summer-Train-Travel.
+[![Python](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115.5-009688.svg)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-18.3.1-61DAFB.svg)](https://reactjs.org/)
+[![LangChain](https://img.shields.io/badge/LangChain-0.3.13-green.svg)](https://www.langchain.com/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-0.2.59-purple.svg)](https://langchain-ai.github.io/langgraph/)
 
-  ## Running the code
+---
 
-  Run `npm i` to install the dependencies.
+## 📖 프로젝트 소개
 
-  Run `npm run dev` to start the development server.
-  "# localy" 
+**Localy**는 LangChain과 LangGraph를 활용한 AI 기반 여행 플래너입니다. 사용자의 취향, 일정, 예산을 분석하여 맛집, 카페, 숙소, 관광지를 실시간으로 추천하고, 하루 단위 여행 일정표를 자동으로 생성해줍니다.
+
+### 🎯 핵심 가치
+
+- **🎲 즉흥적이고 자유로운 여행 계획** - AI가 실시간으로 맞춤 추천
+- **🤖 멀티 에이전트 시스템** - 각 도메인별 전문 AI 에이전트
+- **🗺️ 실시간 지도 연동** - Google Maps 기반 위치 정보 및 경로 안내
+- **💬 대화형 인터페이스** - 귀여운 캐릭터와 함께하는 자연스러운 대화
+
+---
+
+## ✨ 주요 기능
+
+### 🍽️ 맛집 추천 에이전트
+- Serper API 기반 실시간 맛집 검색
+- 지역, 음식 종류, 분위기별 필터링
+- Google Maps 연동 위치 정보 제공
+
+### ☕ 카페/디저트 추천
+- 오션뷰, 루프탑 등 특별한 카페 추천
+- 분위기와 메뉴 기반 큐레이션
+- 사진과 리뷰 정보 제공
+
+### 🏨 숙소 추천
+- 호텔, 펜션, 한옥스테이 등 다양한 숙소
+- 예산과 위치 기반 맞춤 추천
+- 실시간 가격 및 예약 정보
+
+### 🗺️ 관광지 추천
+- 랜드마크, 자연 명소, 문화 체험
+- 계절별, 테마별 추천
+- 대중교통 및 이동 경로 안내
+
+### 📅 일정표 자동 생성
+- 하루 단위 상세 일정 생성
+- 이동 시간 및 경로 최적화
+- Google Maps 경로 링크 자동 생성
+
+### 💬 대화형 AI 플래너
+- 귀여운 캐릭터(고양이, 수달)와 채팅
+- 자연어 기반 여행 상담
+- 실시간 질문 응답 및 추천
+
+---
+
+## 🏗️ 시스템 아키텍처
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                    React Frontend                        │
+│              (Vite + TypeScript + TailwindCSS)          │
+└────────────────────┬────────────────────────────────────┘
+                     │ WebSocket/REST API
+┌────────────────────▼────────────────────────────────────┐
+│                  FastAPI Backend                         │
+│              (Python 3.12 + SQLAlchemy)                 │
+└────────────────────┬────────────────────────────────────┘
+                     │
+┌────────────────────▼────────────────────────────────────┐
+│              LangGraph Coordinator                       │
+│           (멀티 에이전트 오케스트레이션)                    │
+└────────────────────┬────────────────────────────────────┘
+                     │
+        ┌────────────┼────────────┐
+        │            │            │
+┌───────▼──────┐ ┌──▼──────┐ ┌──▼──────────┐
+│ Restaurant   │ │ Dessert │ │ Accommodation│
+│   Agent      │ │  Agent  │ │    Agent     │
+└──────────────┘ └─────────┘ └──────────────┘
+┌──────────────┐ ┌─────────┐ ┌──────────────┐
+│  Landmark    │ │ Region  │ │  Emergency   │
+│   Agent      │ │  Agent  │ │    Agent     │
+└──────────────┘ └─────────┘ └──────────────┘
+┌──────────────┐ ┌─────────────────────────┐
+│  Shopping    │ │  Itinerary Generator    │
+│   Agent      │ │                         │
+└──────────────┘ └─────────────────────────┘
+        │            │            │
+        └────────────┼────────────┘
+                     │
+┌────────────────────▼────────────────────────────────────┐
+│              External APIs & Database                    │
+│  • Google Maps API  • Serper API  • MySQL Database      │
+└─────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 🛠️ 기술 스택
+
+### 🤖 AI & Agent
+- **LangChain** 0.3.13 - LLM 애플리케이션 프레임워크
+- **LangGraph** 0.2.59 - 멀티 에이전트 워크플로우
+- **OpenAI GPT-4** - 대화형 AI 모델
+- **LangChain Community** - 커뮤니티 통합
+
+### ⚙️ Backend
+- **FastAPI** 0.115.5 - 고성능 웹 프레임워크
+- **Python** 3.12 - 백엔드 언어
+- **SQLAlchemy** 2.0.36 - ORM
+- **MySQL** - 데이터베이스 (PyMySQL)
+- **Uvicorn** - ASGI 서버
+
+### 🎨 Frontend
+- **React** 18.3.1 - UI 라이브러리
+- **TypeScript** - 타입 안전성
+- **Vite** 6.3.5 - 빌드 도구
+- **TailwindCSS** 4.1.17 - CSS 프레임워크
+- **Radix UI** - 접근성 높은 컴포넌트
+- **Swiper** - 캐러셀 UI
+
+### 🗺️ External APIs
+- **Google Maps API** - 지도 및 위치 정보
+- **Serper API** - 실시간 검색
+- **Google Places API** - 장소 정보
+
+### 🔐 Authentication & Security
+- **JWT** (python-jose) - 토큰 기반 인증
+- **Bcrypt** - 비밀번호 암호화
+- **Passlib** - 비밀번호 해싱
+
+---
+
+## 🚀 시작하기
+
+### 📋 사전 요구사항
+
+- **Python** 3.12 이상
+- **Node.js** 18 이상
+- **MySQL** 8.0 이상 (선택사항)
+- **OpenAI API Key**
+- **Google Maps API Key**
+- **Serper API Key**
+
+### 📦 설치 방법
+
+#### 1️⃣ 레포지토리 클론
+
+```bash
+git clone https://github.com/gangRG/localy.git
+cd localy
+```
+
+#### 2️⃣ 백엔드 설정
+
+```bash
+cd backend
+
+# 가상환경 생성 (선택사항)
+python -m venv venv
+source venv/bin/activate  # Windows: venv\Scripts\activate
+
+# 의존성 설치
+pip install -r requirements.txt
+
+# 환경 변수 설정
+cp .env.example .env
+# .env 파일을 열어 API 키 입력
+```
+
+**.env 파일 예시:**
+```env
+OPENAI_API_KEY=your_openai_api_key
+GOOGLE_MAPS_API_KEY=your_google_maps_api_key
+SERPER_API_KEY=your_serper_api_key
+DATABASE_URL=mysql+pymysql://user:password@localhost/localy
+SECRET_KEY=your_secret_key_for_jwt
+```
+
+#### 3️⃣ 프론트엔드 설정
+
+```bash
+cd ..  # 프로젝트 루트로 이동
+
+# 의존성 설치
+npm install
+```
+
+### ▶️ 실행 방법
+
+#### 백엔드 서버 실행
+
+```bash
+cd backend
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+서버가 실행되면 다음 주소에서 확인할 수 있습니다:
+- API 서버: http://localhost:8000
+- API 문서: http://localhost:8000/docs
+
+#### 프론트엔드 서버 실행
+
+```bash
+# 프로젝트 루트에서
+npm run dev
+```
+
+프론트엔드가 실행되면 다음 주소에서 확인할 수 있습니다:
+- 웹 앱: http://localhost:5173
+
+---
+
+## 📡 API 엔드포인트
+
+### 인증 (Authentication)
+- `POST /api/v1/auth/register` - 회원가입
+- `POST /api/v1/auth/login` - 로그인
+
+### 채팅 (Chat)
+- `POST /api/v1/chat/message` - AI 채팅 메시지 전송
+- `GET /api/v1/chat/history` - 채팅 기록 조회
+
+### 에이전트 (Agents)
+- `POST /api/v1/agents/restaurant` - 맛집 추천 요청
+- `POST /api/v1/agents/dessert` - 카페 추천 요청
+- `POST /api/v1/agents/accommodation` - 숙소 추천 요청
+- `POST /api/v1/agents/landmark` - 관광지 추천 요청
+- `POST /api/v1/agents/itinerary` - 일정표 생성 요청
+
+### 헬스 체크
+- `GET /` - 서버 상태 확인
+- `GET /api/v1/health` - 헬스 체크
+
+자세한 API 문서는 서버 실행 후 http://localhost:8000/docs 에서 확인하세요.
+
+---
+
+## 👥 팀 소개
+
+| 이름 | 역할 | 담당 업무 |
+|------|------|-----------|
+| **김대영** | Tech Leader | 랭그래프 및 랭체인 담당, 메인 에이전트 개발, 에이전트 아키텍처 설계 |
+| **윤샘** | Full Stack Developer | 서브 에이전트 개발, 서브 프론트엔드, 메인 백엔드 개발 |
+| **신효빈** | Database Engineer | DB 구축 및 서버 담당, ERD 설계 및 관리, 데이터 모델링 |
+| **공민우** | Frontend Developer | 서브 에이전트 개발, 메인 프론트엔드 개발, UI/UX 구현 |
+| **정기홍** | Planner & Database | 프로젝트 기획, 서브 DB 관리, 요구사항 정의 |
+| **황재성** | AI Specialist | LLM 성격 설정, 프롬프트 파인튜닝, 서브 에이전트 개발 |
+
+---
+
+## 📂 프로젝트 구조
+
+```
+localy/
+├── backend/                    # 백엔드 (FastAPI)
+│   ├── agents/                # AI 에이전트
+│   │   ├── coordinator.py     # 코디네이터 에이전트
+│   │   ├── restaurant_agent.py
+│   │   ├── dessert_agent.py
+│   │   ├── accommodation_agent.py
+│   │   ├── landmark_agent.py
+│   │   ├── region_agent.py
+│   │   ├── emergency_agent.py
+│   │   ├── shopping_agent.py
+│   │   ├── itinerary_generator.py
+│   │   └── utils/             # 유틸리티 함수
+│   ├── routers/               # API 라우터
+│   │   ├── auth.py
+│   │   └── langgraph_chat.py
+│   ├── core/                  # 핵심 모듈
+│   │   └── database.py
+│   ├── main.py                # FastAPI 앱
+│   └── requirements.txt       # Python 의존성
+├── src/                       # 프론트엔드 (React)
+│   ├── components/            # React 컴포넌트
+│   └── ...
+├── package.json               # Node.js 의존성
+├── vite.config.ts             # Vite 설정
+├── tsconfig.json              # TypeScript 설정
+├── .gitignore
+└── README.md
+```
+
+---
+
+## 🔒 보안
+
+- `.env` 파일은 `.gitignore`에 포함되어 있습니다
+- API 키와 민감한 정보는 절대 커밋하지 마세요
+- JWT를 사용한 안전한 인증 시스템
+- Bcrypt를 사용한 비밀번호 암호화
+
+---
+
+## 📝 라이선스
+
+이 프로젝트는 MIT 라이선스를 따릅니다.
+
+---
+
+## 🤝 기여하기
+
+1. Fork the Project
+2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
+3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
+4. Push to the Branch (`git push origin feature/AmazingFeature`)
+5. Open a Pull Request
+
+---
+
+## 📧 문의
+
+프로젝트에 대한 문의사항이 있으시면 이슈를 등록해주세요.
+
+---
+
+<div align="center">
+
+**Made with ❤️ by Localy Team**
+
+⭐ 이 프로젝트가 마음에 드셨다면 Star를 눌러주세요!
+
+</div>
