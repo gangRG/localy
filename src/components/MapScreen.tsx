@@ -18,7 +18,7 @@ interface MapScreenProps {
     selectedDay?: number;  // Add this line
 }
 
-type CategoryType = 'lodging' | 'restaurant' | 'tourist_attraction' | 'cafe' | 'shopping_mall';
+type CategoryType = 'lodging' | 'restaurant' | 'tourist_attraction' | 'cafe' | 'shopping_mall' | 'transit_station';
 
 interface Category {
     id: CategoryType;
@@ -28,6 +28,7 @@ interface Category {
 }
 
 const categories: Category[] = [
+    { id: 'transit_station', label: '지하철', icon: MapIcon, color: '#4285F4' },
     { id: 'lodging', label: '숙소', icon: Hotel, color: '#667eea' },
     { id: 'restaurant', label: '맛집', icon: UtensilsCrossed, color: '#f093fb' },
     { id: 'tourist_attraction', label: '랜드마크', icon: Landmark, color: '#4facfe' },
@@ -80,8 +81,76 @@ export function MapScreen({ tripData, onClose, onBack, initialLocation, onSchedu
             let center = { lat: 37.5665, lng: 126.9780 }; // 기본값: 서울
 
             if (initialLocation) {
-                center = { lat: initialLocation.lat, lng: initialLocation.lng };
-                setUserLocation(center);
+                // 좌표가 있으면 바로 사용 (0이 아닌 경우)
+                if (initialLocation.lat !== 0 && initialLocation.lng !== 0) {
+                    center = { lat: initialLocation.lat, lng: initialLocation.lng };
+                    setUserLocation(center);
+                } else if (initialLocation.name) {
+                    // 좌표가 없고 이름만 있으면 Google Places Text Search로 검색
+                    console.log(`장소 검색: ${initialLocation.name}`);
+
+                    // Places API가 로드될 때까지 대기
+                    if (typeof google !== 'undefined' && google.maps && google.maps.places) {
+                        const service = new google.maps.places.PlacesService(document.createElement('div'));
+                        const request = {
+                            query: initialLocation.name,
+                            fields: ['name', 'geometry', 'formatted_address', 'place_id']
+                        };
+
+                        service.textSearch(request, (results, status) => {
+                            if (status === google.maps.places.PlacesServiceStatus.OK && results && results[0]) {
+                                const place = results[0];
+                                if (place.geometry?.location) {
+                                    const newCenter = {
+                                        lat: place.geometry.location.lat(),
+                                        lng: place.geometry.location.lng()
+                                    };
+                                    center = newCenter;
+                                    setUserLocation(newCenter);
+
+                                    // 지도 중심 이동
+                                    if (mapInstanceRef.current) {
+                                        mapInstanceRef.current.setCenter(newCenter);
+                                        mapInstanceRef.current.setZoom(16);
+
+                                        // 마커 추가
+                                        const marker = new google.maps.Marker({
+                                            position: newCenter,
+                                            map: mapInstanceRef.current,
+                                            title: place.name,
+                                            icon: {
+                                                url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="#E84A5F" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                                                        <circle cx="12" cy="10" r="3" fill="white" stroke="#E84A5F"></circle>
+                                                    </svg>
+                                                `),
+                                                scaledSize: new google.maps.Size(48, 48),
+                                                anchor: new google.maps.Point(24, 48)
+                                            },
+                                            animation: google.maps.Animation.DROP
+                                        });
+
+                                        // 마커 클릭 이벤트: 장소 정보 표시
+                                        marker.addListener('click', () => {
+                                            setSelectedPlace({
+                                                name: place.name || initialLocation.name,
+                                                address: place.formatted_address || '',
+                                                lat: newCenter.lat,
+                                                lng: newCenter.lng,
+                                                place_id: place.place_id
+                                            });
+                                        });
+                                    }
+
+                                    console.log(`장소 찾음: ${place.name} at`, newCenter);
+                                }
+                            } else {
+                                console.error('장소를 찾을 수 없습니다:', status);
+                            }
+                        });
+                    }
+                }
             } else if (navigator.geolocation) {
                 try {
                     const position = await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -109,8 +178,82 @@ export function MapScreen({ tripData, onClose, onBack, initialLocation, onSchedu
 
             mapInstanceRef.current = map;
 
-            // 현재 위치/선택된 위치 마커 - initialLocation이 있을 때는 마커 생성 안 함
-            if (!initialLocation) {
+            // 현재 위치/선택된 위치 마커
+            // initialLocation이 있으면 빨간 핀, 없으면 현재 위치 파란 핀
+            if (initialLocation && initialLocation.lat !== 0 && initialLocation.lng !== 0) {
+                // 선택된 장소 마커 (빨간색)
+                const marker = new google.maps.Marker({
+                    position: center,
+                    map: map,
+                    icon: {
+                        url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`
+                            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="#E84A5F" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                                <circle cx="12" cy="10" r="3" fill="white" stroke="#E84A5F"></circle>
+                            </svg>
+                        `),
+                        scaledSize: new google.maps.Size(48, 48),
+                        anchor: new google.maps.Point(24, 48)
+                    },
+                    title: initialLocation.name,
+                    animation: google.maps.Animation.DROP
+                });
+
+                // 마커 클릭 시 장소 정보 표시
+                marker.addListener('click', () => {
+                    setSelectedPlace({
+                        name: initialLocation.name,
+                        address: '',
+                        lat: center.lat,
+                        lng: center.lng,
+                        place_id: undefined
+                    });
+                    setShowPlaceDetail(true);
+                    setShowSelectedPanel(false);
+
+                    // Google Places API로 상세 정보 가져오기
+                    if (typeof google !== 'undefined' && google.maps && google.maps.places) {
+                        const service = new google.maps.places.PlacesService(map);
+
+                        // 장소명으로 검색
+                        const request = {
+                            query: initialLocation.name,
+                            fields: ['name', 'geometry', 'formatted_address', 'place_id', 'rating', 'user_ratings_total', 'formatted_phone_number', 'website', 'opening_hours', 'photos']
+                        };
+
+                        service.textSearch(request, (results, status) => {
+                            if (status === google.maps.places.PlacesServiceStatus.OK && results && results[0]) {
+                                const place = results[0];
+
+                                // place_id가 있으면 상세 정보 가져오기
+                                if (place.place_id) {
+                                    service.getDetails(
+                                        {
+                                            placeId: place.place_id,
+                                            fields: ['name', 'formatted_address', 'formatted_phone_number', 'website', 'opening_hours', 'photos', 'rating', 'user_ratings_total', 'geometry', 'types', 'business_status']
+                                        },
+                                        (details, detailStatus) => {
+                                            if (detailStatus === google.maps.places.PlacesServiceStatus.OK && details) {
+                                                setPlaceDetails(details);
+
+                                                // 거리 계산
+                                                if (details.geometry?.location && userLocation) {
+                                                    const distance = google.maps.geometry.spherical.computeDistanceBetween(
+                                                        new google.maps.LatLng(userLocation.lat, userLocation.lng),
+                                                        details.geometry.location
+                                                    );
+                                                    setPlaceDistance(Math.round(distance));
+                                                }
+                                            }
+                                        }
+                                    );
+                                }
+                            }
+                        });
+                    }
+                });
+            } else if (!initialLocation) {
+                // 현재 위치 마커 (파란색)
                 new google.maps.Marker({
                     position: center,
                     map: map,

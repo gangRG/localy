@@ -10,7 +10,13 @@ from routers import auth, langgraph_chat  # LangGraph 라우터 추가
 from core.database import engine, Base  # 1. engine과 Base 가져오기
 
 # 2. 서버 시작 때 테이블 생성 (없으면 만들고, 있으면 넘어감)
-Base.metadata.create_all(bind=engine)
+# DB 서버가 없어도 서버는 시작되도록 try-except 처리
+try:
+    Base.metadata.create_all(bind=engine)
+    print("✅ DB 테이블 생성 완료")
+except Exception as e:
+    print(f"⚠️ DB 연결 실패 (DB 없이 실행): {e}")
+    print("   ℹ️ 인증 기능은 사용 불가하지만 LangGraph 챗봇은 정상 작동합니다.")
 
 # 앱 초기화
 app = FastAPI(

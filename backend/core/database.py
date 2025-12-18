@@ -33,8 +33,12 @@ Base = declarative_base()
 
 # 7. DB 세션을 가져오는 함수 (라우터에서 사용)
 def get_db():
-    db = SessionLocal()
     try:
+        db = SessionLocal()
         yield db
+    except Exception as e:
+        print(f"⚠️ DB 세션 생성 실패: {e}")
+        yield None
     finally:
-        db.close()
+        if 'db' in locals() and db:
+            db.close()

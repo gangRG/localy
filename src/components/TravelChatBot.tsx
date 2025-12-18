@@ -4,6 +4,8 @@ import { ArrowLeft, Send, MapPin } from 'lucide-react';
 import catImage from '../assets/cat.jpg';
 import catTalkingImage from '../assets/cat2.jpg';
 import { DateRangePicker } from './DateRangePicker';
+import { TimePicker } from './TimePicker';
+import { PlaceCard } from './PlaceCard';
 import { MapScreen } from './MapScreen';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
@@ -96,6 +98,9 @@ export function TravelChatBot({ onClose, onComplete, onMapSelect }: TravelChatBo
     const [isLoading, setIsLoading] = useState(false);
     const [input, setInput] = useState('');
     const [travelData, setTravelData] = useState<Partial<TravelData>>({});
+    const [showCalendar, setShowCalendar] = useState(false);  // 달력 바텀 시트 표시
+    const [showTimePicker, setShowTimePicker] = useState(false);  // 시간 선택 바텀 시트 표시
+    const [selectedTime, setSelectedTime] = useState('');  // 선택된 시간
     const [selectedDestination, setSelectedDestination] = useState<{ name: string; address: string; lat: number; lng: number } | null>(null);
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
@@ -108,6 +113,9 @@ export function TravelChatBot({ onClose, onComplete, onMapSelect }: TravelChatBo
     const [daySchedules, setDaySchedules] = useState<Array<{ day: number; date: string; destination: string; places: any[] }>>([]);
     const [isMapOpen, setIsMapOpen] = useState(false);
     const [recommendations, setRecommendations] = useState<Array<{ name: string; address: string; lat: number; lng: number }>>([]);
+    const [savedScrollPosition, setSavedScrollPosition] = useState(0);  // 스크롤 위치 저장
+    const chatContainerRef = useRef<HTMLDivElement>(null);  // 채팅 컨테이너 ref
+
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -192,7 +200,103 @@ export function TravelChatBot({ onClose, onComplete, onMapSelect }: TravelChatBo
             }
 
             const data = await response.json();
-            addMessage('cat', data.response);
+
+            // UI 요소 처리
+            let messageContent: string | React.ReactNode = data.response;
+
+            if (data.ui_elements && data.ui_elements.length > 0) {
+                const buttons: React.ReactNode[] = [];
+
+                data.ui_elements.forEach((element: any, index: number) => {
+                    if (element.type === 'button') {
+                        // 버튼 UI 요소
+                        const buttonData = element.data;
+                        buttons.push(
+                            <motion.button
+                                key={`${buttonData.action}-${index}`}
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.98 }}
+                                onClick={() => {
+                                    if (buttonData.action === 'calendar_open') {
+                                        setShowCalendar(true);
+                                    } else if (buttonData.action === 'time_picker') {
+                                        setShowTimePicker(true);
+                                    } else if (buttonData.action === 'subway_search') {
+                                        // 지하철역 검색 - 주요 지하철역 목록 전송
+                                        const subwayStations = [
+                                            "서울역", "강남역", "홍대입구역", "신촌역", "이태원역",
+                                            "부산역", "서면역", "해운대역", "광안리역",
+                                            "인천공항", "김포공항역"
+                                        ];
+                                        handleSend(subwayStations.join(", "));
+                                    }
+                                }}
+                                style={{
+                                    marginTop: '12px',
+                                    padding: '12px 20px',
+                                    borderRadius: '12px',
+                                    border: 'none',
+                                    background: 'linear-gradient(135deg, #2D8B5F 0%, #3BA474 100%)',
+                                    color: 'white',
+                                    fontSize: '15px',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                    display: 'block',
+                                    width: '100%'
+                                }}
+                            >
+                                {buttonData.text}
+                            </motion.button>
+                        );
+                    } else if (element.type === 'place_list') {
+                        // 장소 리스트 UI 요소
+                        const placeListData = element.data;
+                        const placeCards = placeListData.places.map((place: any, placeIndex: number) => (
+                            <PlaceCard
+                                key={placeIndex}
+                                place={place}
+                                onClick={(placeWithCoords) => {
+                                    // 스크롤 위치 저장
+                                    if (chatContainerRef.current) {
+                                        setSavedScrollPosition(chatContainerRef.current.scrollTop);
+                                    }
+
+                                    // 검색된 좌표를 포함하여 지도 화면 열기
+                                    setSelectedDestination({
+                                        name: placeWithCoords.name,
+                                        address: placeWithCoords.address || '주소 정보 없음',
+                                        lat: placeWithCoords.lat || 0,
+                                        lng: placeWithCoords.lng || 0
+                                    });
+                                    setIsMapOpen(true);
+                                }}
+                            />
+                        ));
+
+                        buttons.push(
+                            <div key={`place-list-${index}`} style={{
+                                marginTop: '12px',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '8px'
+                            }}>
+                                {placeCards}
+                            </div>
+                        );
+                    }
+                });
+
+                if (buttons.length > 0) {
+                    messageContent = (
+                        <div>
+                            <div>{data.response}</div>
+                            {buttons}
+                        </div>
+                    );
+                }
+            }
+
+            addMessage('cat', messageContent);
 
             setConversationHistory(prev => [
                 ...prev,
@@ -207,7 +311,7 @@ export function TravelChatBot({ onClose, onComplete, onMapSelect }: TravelChatBo
         }
     };
 
-    const handleDateConfirm = () => {
+    const handleDateConfirm = async () => {
         if (!startDate || !endDate) {
             return;
         }
@@ -223,16 +327,38 @@ export function TravelChatBot({ onClose, onComplete, onMapSelect }: TravelChatBo
         const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
         setTotalDays(diffDays);
 
-        addMessage('user', `${startDate} ~ ${endDate}`);
+        const dateMessage = `${startDate} ~ ${endDate}`;
+        addMessage('user', dateMessage);
         setTravelData(prev => ({ ...prev, startDate, endDate }));
+        setIsLoading(true);
 
-        setTimeout(() => {
-            addMessage('cat', `${startDate}부터 ${endDate}까지이군요! 🗓️`);
-            setTimeout(() => {
-                addMessage('cat', '어디로 여행 가시나요?\n(예: 부산, 경기도, 제주 등)');
-                setStep('region');
-            }, 800);
-        }, 500);
+        try {
+            // 백엔드 LLM에게 날짜 정보 전달
+            const response = await fetch(`${API_BASE_URL}/api/langgraph/chat`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    message: dateMessage,
+                    conversation_history: conversationHistory
+                })
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                addMessage('cat', data.response);
+
+                setConversationHistory(prev => [
+                    ...prev,
+                    { role: 'user', content: dateMessage },
+                    { role: 'assistant', content: data.response }
+                ]);
+            }
+        } catch (error) {
+            console.error('LLM API 호출 실패:', error);
+            addMessage('cat', '서버 연결에 실패했어요... 😿');
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const handleDestinationSelect = (destination: { name: string; address: string; lat: number; lng: number }) => {
@@ -437,6 +563,8 @@ export function TravelChatBot({ onClose, onComplete, onMapSelect }: TravelChatBo
                         height: '280px'
                     }}
                 >
+
+
                     {/* Cat idle image */}
                     <motion.img
                         src={catImage}
@@ -495,18 +623,20 @@ export function TravelChatBot({ onClose, onComplete, onMapSelect }: TravelChatBo
                 </motion.div>
 
                 {/* 채팅 영역 */}
-                <div style={{
-                    flex: 1,
-                    overflowY: 'auto',
-                    padding: '20px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '12px',
-                    background: 'rgba(255, 255, 255, 0.5)',
-                    borderTopLeftRadius: '30px',
-                    borderTopRightRadius: '30px',
-                    minHeight: 0  // Allow flex item to shrink below content size
-                }}>
+                <div
+                    ref={chatContainerRef}
+                    style={{
+                        flex: 1,
+                        overflowY: 'auto',
+                        padding: '20px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '12px',
+                        background: 'rgba(255, 255, 255, 0.5)',
+                        borderTopLeftRadius: '30px',
+                        borderTopRightRadius: '30px',
+                        minHeight: 0  // Allow flex item to shrink below content size
+                    }}>
                     <AnimatePresence>
                         {messages.map((message, index) => (
                             <motion.div
@@ -613,9 +743,41 @@ export function TravelChatBot({ onClose, onComplete, onMapSelect }: TravelChatBo
                                 <motion.button
                                     whileHover={{ scale: 1.02 }}
                                     whileTap={{ scale: 0.98 }}
-                                    onClick={() => {
-                                        // Open MapScreen when 선택 button is clicked
-                                        setIsMapOpen(true);
+                                    onClick={async () => {
+                                        // 선택한 장소를 LLM에게 전달
+                                        const selectionMessage = `${selectedDestination.name}`;
+                                        addMessage('user', selectionMessage);
+
+                                        // 미리보기 닫기
+                                        setSelectedDestination(null);
+                                        setIsLoading(true);
+
+                                        try {
+                                            const response = await fetch(`${API_BASE_URL}/api/langgraph/chat`, {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({
+                                                    message: selectionMessage,
+                                                    conversation_history: conversationHistory
+                                                })
+                                            });
+
+                                            if (response.ok) {
+                                                const data = await response.json();
+                                                addMessage('cat', data.response);
+
+                                                setConversationHistory(prev => [
+                                                    ...prev,
+                                                    { role: 'user', content: selectionMessage },
+                                                    { role: 'assistant', content: data.response }
+                                                ]);
+                                            }
+                                        } catch (error) {
+                                            console.error('LLM API 호출 실패:', error);
+                                            addMessage('cat', '서버 연결에 실패했어요... 😿');
+                                        } finally {
+                                            setIsLoading(false);
+                                        }
                                     }}
                                     style={{
                                         flex: 1,
@@ -742,6 +904,234 @@ export function TravelChatBot({ onClose, onComplete, onMapSelect }: TravelChatBo
                         </div>
                     )}
                 </div>
+
+                {/* 달력 바텀 시트 */}
+                <AnimatePresence>
+                    {showCalendar && (
+                        <>
+                            {/* 배경 오버레이 */}
+                            <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                onClick={() => setShowCalendar(false)}
+                                style={{
+                                    position: 'absolute',
+                                    top: 0,
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+                                    zIndex: 1000
+                                }}
+                            />
+
+                            {/* 바텀 시트 */}
+                            <motion.div
+                                initial={{ y: '100%' }}
+                                animate={{ y: 0 }}
+                                exit={{ y: '100%' }}
+                                transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+                                style={{
+                                    position: 'absolute',
+                                    bottom: 0,
+                                    left: 0,
+                                    right: 0,
+                                    width: '100%',
+                                    backgroundColor: 'white',
+                                    borderTopLeftRadius: '20px',
+                                    borderTopRightRadius: '20px',
+                                    boxShadow: '0 -4px 20px rgba(0, 0, 0, 0.15)',
+                                    zIndex: 1001,
+                                    maxHeight: '70vh',
+                                    overflow: 'auto',
+                                    padding: '20px'
+                                }}
+                            >
+                                <div style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '16px'
+                                }}>
+                                    <h3 style={{
+                                        margin: 0,
+                                        fontSize: '18px',
+                                        fontWeight: '700',
+                                        color: '#333'
+                                    }}>
+                                        여행 날짜 선택
+                                    </h3>
+
+                                    <DateRangePicker
+                                        startDate={startDate}
+                                        endDate={endDate}
+                                        onDateSelect={(start, end) => {
+                                            setStartDate(start);
+                                            setEndDate(end);
+                                        }}
+                                        minDate={new Date().toISOString().split('T')[0]}
+                                    />
+
+                                    {/* 확인 버튼 */}
+                                    <motion.button
+                                        whileHover={{ scale: 1.02 }}
+                                        whileTap={{ scale: 0.98 }}
+                                        onClick={() => {
+                                            if (startDate && endDate) {
+                                                handleDateConfirm();
+                                                setShowCalendar(false);
+                                            }
+                                        }}
+                                        disabled={!startDate || !endDate}
+                                        style={{
+                                            width: '100%',
+                                            padding: '16px',
+                                            borderRadius: '12px',
+                                            border: 'none',
+                                            background: startDate && endDate
+                                                ? 'linear-gradient(135deg, #2D8B5F 0%, #3BA474 100%)'
+                                                : '#e0e0e0',
+                                            color: 'white',
+                                            fontSize: '16px',
+                                            fontWeight: '600',
+                                            cursor: startDate && endDate ? 'pointer' : 'not-allowed',
+                                            transition: 'all 0.3s ease'
+                                        }}
+                                    >
+                                        날짜 확인
+                                    </motion.button>
+                                </div>
+                            </motion.div>
+                        </>
+                    )}
+                </AnimatePresence>
+
+                {/* 시간 선택 바텀 시트 */}
+                <AnimatePresence>
+                    {showTimePicker && (
+                        <>
+                            {/* 배경 오버레이 */}
+                            <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                onClick={() => setShowTimePicker(false)}
+                                style={{
+                                    position: 'absolute',
+                                    top: 0,
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+                                    zIndex: 1000
+                                }}
+                            />
+
+                            {/* 바텀 시트 */}
+                            <motion.div
+                                initial={{ y: '100%' }}
+                                animate={{ y: 0 }}
+                                exit={{ y: '100%' }}
+                                transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+                                style={{
+                                    position: 'absolute',
+                                    bottom: 0,
+                                    left: 0,
+                                    right: 0,
+                                    width: '100%',
+                                    backgroundColor: 'white',
+                                    borderTopLeftRadius: '20px',
+                                    borderTopRightRadius: '20px',
+                                    boxShadow: '0 -4px 20px rgba(0, 0, 0, 0.15)',
+                                    zIndex: 1001,
+                                    maxHeight: '70vh',
+                                    overflow: 'auto',
+                                    padding: '20px'
+                                }}
+                            >
+                                <div style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '16px'
+                                }}>
+                                    <h3 style={{
+                                        margin: 0,
+                                        fontSize: '18px',
+                                        fontWeight: '700',
+                                        color: '#333'
+                                    }}>
+                                        출발 시간 선택
+                                    </h3>
+
+                                    <TimePicker
+                                        selectedTime={selectedTime}
+                                        onTimeSelect={(time) => {
+                                            setSelectedTime(time);
+                                        }}
+                                    />
+
+                                    {/* 확인 버튼 */}
+                                    <motion.button
+                                        whileHover={{ scale: 1.02 }}
+                                        whileTap={{ scale: 0.98 }}
+                                        onClick={async () => {
+                                            if (selectedTime) {
+                                                const timeMessage = `출발 시간: ${selectedTime}`;
+                                                addMessage('user', timeMessage);
+                                                setShowTimePicker(false);
+                                                setIsLoading(true);
+
+                                                try {
+                                                    const response = await fetch(`${API_BASE_URL}/api/langgraph/chat`, {
+                                                        method: 'POST',
+                                                        headers: { 'Content-Type': 'application/json' },
+                                                        body: JSON.stringify({
+                                                            message: timeMessage,
+                                                            conversation_history: conversationHistory
+                                                        })
+                                                    });
+
+                                                    if (response.ok) {
+                                                        const data = await response.json();
+                                                        addMessage('cat', data.response);
+
+                                                        setConversationHistory(prev => [
+                                                            ...prev,
+                                                            { role: 'user', content: timeMessage },
+                                                            { role: 'assistant', content: data.response }
+                                                        ]);
+                                                    }
+                                                } catch (error) {
+                                                    console.error('LLM API 호출 실패:', error);
+                                                    addMessage('cat', '서버 연결에 실패했어요... 😿');
+                                                } finally {
+                                                    setIsLoading(false);
+                                                }
+                                            }
+                                        }}
+                                        disabled={!selectedTime}
+                                        style={{
+                                            width: '100%',
+                                            padding: '16px',
+                                            borderRadius: '12px',
+                                            border: 'none',
+                                            background: selectedTime
+                                                ? 'linear-gradient(135deg, #2D8B5F 0%, #3BA474 100%)'
+                                                : '#e0e0e0',
+                                            color: 'white',
+                                            fontSize: '16px',
+                                            fontWeight: '600',
+                                            cursor: selectedTime ? 'pointer' : 'not-allowed',
+                                            transition: 'all 0.3s ease'
+                                        }}
+                                    >
+                                        시간 확인
+                                    </motion.button>
+                                </div>
+                            </motion.div>
+                        </>
+                    )}
+                </AnimatePresence>
             </motion.div>
         </motion.div >
     );
